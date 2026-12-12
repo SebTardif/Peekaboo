@@ -143,16 +143,7 @@ public final class GestureService {
 
     nonisolated static func stepDelay(durationMilliseconds: Int, steps: Int) -> Duration {
         guard durationMilliseconds > 0, steps > 1 else { return .zero }
-        let intervals = steps - 1
-        let wholeMilliseconds = durationMilliseconds / intervals
-        let remainderMilliseconds = durationMilliseconds % intervals
-        // The remainder is smaller than the interval count, so this fraction
-        // stays below one millisecond. Double is only used for that fraction.
-        // The previous Double-to-UInt64 conversion trapped once the whole
-        // delay exceeded UInt64.max nanoseconds.
-        let remainderNanoseconds = UInt64(
-            (Double(remainderMilliseconds) / Double(intervals)) * 1_000_000)
-        return .milliseconds(wholeMilliseconds) + .nanoseconds(remainderNanoseconds)
+        return .milliseconds(durationMilliseconds) / (steps - 1)
     }
 
     private func performSwipe(

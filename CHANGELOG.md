@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Keep a long foreground drag or move from trapping while it splits the duration across steps. A duration of 2^53 milliseconds used to crash in the nanosecond conversion before the pointer moved. The same long delay now waits and can still be cancelled. Thanks @SebTardif!
+- Update Tachikoma to preserve multi-round tool execution, streaming cancellation and completed action results, reject malformed stream endings before tool dispatch, and honor realtime transcription configuration. Thanks @SebTardif (openclaw/Tachikoma#144, openclaw/Tachikoma#145).
+- Prevent crashes when calculating step delays for very long foreground drags and moves. Thanks @SebTardif! #1216.
 
 ## 4.9.11 - 2026-12-05
 
