@@ -11,6 +11,7 @@ extension WatchCaptureSession {
         let heartbeatNs: UInt64
         let cadenceIdleNs: UInt64
         let cadenceActiveNs: UInt64
+        let quietNs: UInt64
     }
 
     struct ValidatedTiming {
@@ -18,6 +19,7 @@ extension WatchCaptureSession {
         let heartbeatNs: UInt64
         let cadenceIdleNs: UInt64
         let cadenceActiveNs: UInt64
+        let quietNs: UInt64
     }
 
     struct SamplingMetrics {
@@ -100,13 +102,17 @@ extension WatchCaptureSession {
 
         let cadenceIdleNs = try Self.cadenceNanoseconds(fps: idleFps)
         let cadenceActiveNs = try Self.cadenceNanoseconds(fps: activeFps)
-        _ = try WatchCaptureActivityPolicy.quietNanoseconds(quietMs: self.options.quietMsToIdle)
+        let (quietNs, overflow) = UInt64(max(0, self.options.quietMsToIdle)).multipliedReportingOverflow(by: 1_000_000)
+        guard !overflow else {
+            throw PeekabooError.invalidInput("Quiet period is too large")
+        }
 
         return ValidatedTiming(
             durationNs: durationNs,
             heartbeatNs: heartbeatNs,
             cadenceIdleNs: cadenceIdleNs,
-            cadenceActiveNs: cadenceActiveNs)
+            cadenceActiveNs: cadenceActiveNs,
+            quietNs: quietNs)
     }
 
     func makeTiming(from validated: ValidatedTiming) -> SessionTiming {
@@ -118,7 +124,8 @@ extension WatchCaptureSession {
             durationNs: validated.durationNs,
             heartbeatNs: validated.heartbeatNs,
             cadenceIdleNs: validated.cadenceIdleNs,
-            cadenceActiveNs: validated.cadenceActiveNs)
+            cadenceActiveNs: validated.cadenceActiveNs,
+            quietNs: validated.quietNs)
     }
 
     func makeTiming() throws -> SessionTiming {
@@ -230,7 +237,7 @@ extension WatchCaptureSession {
             let diff = self.computeDiff(cgImage: cgImage, previous: state.lastDiffBuffer)
             state.lastDiffBuffer = diff.buffer
             let frameCompletedNs = self.clock.nowNanoseconds()
-            let cadence = try self.postFrameCadenceNanoseconds(
+            let cadence = self.postFrameCadenceNanoseconds(
                 changePercent: diff.changePercent,
                 nowNs: frameCompletedNs,
                 state: &state,
@@ -541,17 +548,17 @@ extension WatchCaptureSession {
     func updateActiveMode(
         changePercent: Double,
         nowNs: UInt64,
-        state: inout SessionState) throws
+        state: inout SessionState,
+        quietNs: UInt64)
     {
         let threshold = self.options.changeThresholdPercent
         let enterActive = changePercent >= threshold
-        let quietElapsed = try WatchCaptureActivityPolicy.shouldExitActive(
+        let exitActive = state.activeMode && WatchCaptureActivityPolicy.shouldExitActive(
             changePercent: changePercent,
             threshold: threshold,
             lastActivityNs: state.lastActivityNs,
-            quietMs: self.options.quietMsToIdle,
+            quietNs: quietNs,
             nowNs: nowNs)
-        let exitActive = state.activeMode && quietElapsed
 
         if enterActive {
             state.lastActivityNs = nowNs
@@ -571,9 +578,9 @@ extension WatchCaptureSession {
         changePercent: Double,
         nowNs: UInt64,
         state: inout SessionState,
-        timing: SessionTiming) throws -> UInt64
+        timing: SessionTiming) -> UInt64
     {
-        try self.updateActiveMode(changePercent: changePercent, nowNs: nowNs, state: &state)
+        self.updateActiveMode(changePercent: changePercent, nowNs: nowNs, state: &state, quietNs: timing.quietNs)
         return self.cadenceNanoseconds(for: state, timing: timing)
     }
 
